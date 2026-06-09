@@ -1,7 +1,9 @@
 """
 This module routes URLs to different news and blog sources and collects articles.
 """
-from sources import google_news, newsapi, reddit, hackernews
+from .sources import google_news, newsapi, reddit, hackernews
+from .extractor import extract_text
+import time
 
 def route(urls: list[str]) -> list[dict]:
     """
@@ -19,10 +21,16 @@ def route(urls: list[str]) -> list[dict]:
 
         for name, fetch_func in sources.items():
             try:
-                articles = fetch_func(url)
-                if articles:
-                    print(f"✅ {name}: {len(articles)} articles")
-                    all_articles.extend(articles)
+                articles_from_source = fetch_func(url)
+                if articles_from_source:
+                    print(f"✅ {name}: {len(articles_from_source)} articles")
+                    # Now, extract the text for each article
+                    for article in articles_from_source:
+                        print(f"    - Extracting text from: {article['link'][:70]}...")
+                        article['summary'] = extract_text(article['link'])
+                        # Be a polite scraper: wait a little between requests
+                        time.sleep(0.5)
+                    all_articles.extend(articles_from_source)
                 # If no articles, we don't print a success message.
                 # The fetch function itself should print an error if it fails.
             except Exception as e:
@@ -33,8 +41,10 @@ def route(urls: list[str]) -> list[dict]:
 if __name__ == "__main__":
     test_urls = ["https://openai.com", "https://deepmind.google"]
     articles = route(test_urls)
-    print(f"\\n📦 Total: {len(articles)} articles")
+    print(f"\n📦 Total: {len(articles)} articles")
     for a in articles[:5]:
-        print(f"\\n  Title: {a['title']}")
+        print(f"\n  Title: {a['title']}")
         print(f"  Source: {a['source_name']} ({a['source_type']})")
         print(f"  Link: {a['link']}")
+        summary_preview = (a['summary'][:200].strip() + '...') if a['summary'] else 'No summary available.'
+        print(f"  Summary: {summary_preview}")

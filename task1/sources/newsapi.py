@@ -5,7 +5,7 @@ import os
 import requests
 from urllib.parse import urlparse
 from dotenv import load_dotenv
-from models import make_article
+from ..models import make_article
 
 load_dotenv()
 

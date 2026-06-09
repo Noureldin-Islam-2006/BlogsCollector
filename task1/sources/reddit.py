@@ -3,7 +3,7 @@ Fetches articles from Reddit.
 """
 import requests
 from urllib.parse import urlparse
-from models import make_article
+from ..models import make_article
 
 def fetch_reddit(url: str) -> list[dict]:
     """

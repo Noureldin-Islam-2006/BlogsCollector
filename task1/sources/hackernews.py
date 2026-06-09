@@ -3,7 +3,7 @@ Fetches articles from Hacker News (via Algolia API).
 """
 import requests
 from urllib.parse import urlparse
-from models import make_article
+from ..models import make_article
 
 def fetch_hackernews(url: str) -> list[dict]:
     """
