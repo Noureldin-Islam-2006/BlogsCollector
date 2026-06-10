@@ -9,6 +9,7 @@ from ..models import make_article
 
 load_dotenv()
 
+
 def fetch_newsapi(url: str) -> list[dict]:
     """
     Fetches the top 10 articles from NewsAPI for a given URL's domain.
@@ -28,7 +29,9 @@ def fetch_newsapi(url: str) -> list[dict]:
             "pageSize": 10,
             "apiKey": api_key,
         }
+
         response = requests.get(api_url, params=params)
+        response.raise_for_status()
         data = response.json()
 
         if data.get("status") != "ok":
@@ -37,23 +40,34 @@ def fetch_newsapi(url: str) -> list[dict]:
 
         articles = []
         for entry in data.get("articles", []):
+            title = entry.get("title") or ""
+            link = entry.get("url") or ""
+            if not title or not link:
+                continue
+
             article = make_article(
-                title=entry["title"],
-                link=entry["url"],
-                source_name=entry["source"]["name"],
+                title=title,
+                link=link,
+                source_name=entry.get("source", {}).get("name", "NewsAPI"),
                 source_type="news",
-                published=entry["publishedAt"],
+                published=entry.get("publishedAt", ""),
                 origin_url=url,
-                summary=entry.get("description", ""),
-                author=entry.get("author", ""),
+                summary=entry.get("description") or "",
+                author=entry.get("author") or "",
             )
             articles.append(article)
+
         return articles
+
+    except requests.HTTPError as e:
+        print(f"❌ newsapi HTTP error: {e.response.status_code} — {e}")
+        return []
     except Exception as e:
         print(f"❌ newsapi failed: {e}")
         return []
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     test_url = "https://openai.com"
     articles = fetch_newsapi(test_url)
     print(f"Found {len(articles)} articles from NewsAPI for {test_url}")

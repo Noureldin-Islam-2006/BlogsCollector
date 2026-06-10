@@ -2,31 +2,32 @@
 Fetches articles from Google News RSS feeds.
 """
 import feedparser
-from urllib.parse import urlparse, unquote, parse_qs
+import requests
+from urllib.parse import urlparse
 from ..models import make_article
-import re
 
-def unwrap_google_news_url(url: str) -> str:
+
+def unwrap_google_news_url(google_url: str) -> str:
     """
-    Extracts the real article URL from a Google News redirect URL.
+    Resolves a Google News redirect URL to the real article URL.
+
+    FIX: The old regex approach almost never worked because Google News
+    uses encoded redirect URLs (e.g. CBMi...) with no readable 'url=' param.
+    The correct approach is to simply follow the redirect — requests does
+    this automatically with allow_redirects=True, and response.url gives
+    us the final destination.
     """
-    # The real URL is often in the 'url' query parameter
-    parsed_url = urlparse(url)
-    if parsed_url.hostname == 'news.google.com':
-        # A common pattern is a long, encoded path segment
-        match = re.search(r'articles/(.*?)\?.*', url)
-        if match:
-            try:
-                # This part is tricky and can change, but often involves base64-like decoding
-                # or simply finding a URL within the mess. A simpler regex is more robust.
-                # A more direct approach is often needed if the format is complex.
-                # For now, we look for a simpler pattern if available.
-                # Let's try to find a URL encoded inside another URL.
-                if 'url=' in url:
-                     return url.split('url=')[1]
-            except Exception:
-                pass # Fallback to the original url if unwrapping fails
-    return url
+    try:
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        response = requests.get(
+            google_url,
+            headers=headers,
+            timeout=5,
+            allow_redirects=True  # follow the redirect chain
+        )
+        return response.url  # final URL after all redirects
+    except Exception:
+        return google_url  # fallback: return original if anything fails
 
 
 def fetch_google_news(url: str) -> list[dict]:
@@ -37,25 +38,33 @@ def fetch_google_news(url: str) -> list[dict]:
         domain = urlparse(url).netloc
         rss_url = f"https://news.google.com/rss/search?q=site:{domain}&hl=en&gl=US"
         feed = feedparser.parse(rss_url)
-        
+
         articles = []
         for entry in feed.entries[:10]:
             # Unwrap the URL before creating the article object
             unwrapped_link = unwrap_google_news_url(entry.link)
+
+            # FIX: entry.source.title crashes if the entry has no source field.
+            # Use safe attribute access with a fallback instead.
+            source_obj = getattr(entry, "source", None)
+            source_name = getattr(source_obj, "title", "Google News") if source_obj else "Google News"
+
             article = make_article(
                 title=entry.title,
                 link=unwrapped_link,
-                source_name=entry.source.title,
+                source_name=source_name,
                 source_type="news",
                 published=entry.published,
                 origin_url=url,
-                summary=entry.get('summary', '')
+                summary=entry.get('summary', ''),
             )
             articles.append(article)
         return articles
+
     except Exception as e:
         print(f"❌ google_news failed: {e}")
         return []
+
 
 if __name__ == '__main__':
     test_url = "https://openai.com"
